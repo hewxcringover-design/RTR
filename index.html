@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Balloon Pop Extreme v2.1</title>
+    <style>
+        body { 
+            margin: 0; overflow: hidden; background: #0f0f1b; 
+            font-family: 'Arial', sans-serif; user-select: none; touch-action: manipulation;
+        }
+        #game-ui { 
+            position: fixed; top: 20px; width: 100%; display: flex; 
+            justify-content: space-between; padding: 0 20px; box-sizing: border-box; 
+            pointer-events: none; z-index: 10; 
+        }
+        #music-control {
+            position: fixed; bottom: 20px; left: 20px; z-index: 110;
+            background: rgba(255, 255, 255, 0.2); border-radius: 50%;
+            width: 50px; height: 50px; display: flex; align-items: center;
+            justify-content: center; cursor: pointer; border: 2px solid white;
+            font-size: 24px; pointer-events: auto;
+        }
+        #hearts { color: #ff4d4d; font-size: 30px; text-shadow: 0 0 10px #ff0000; }
+        #stats { color: #00fff2; font-size: 24px; font-weight: bold; text-align: right; text-shadow: 0 0 10px #00fff2; }
+        
+        .obj { 
+            position: absolute; cursor: pointer; font-size: 60px; z-index: 5;
+            transition: transform 0.1s; animation: appear 0.2s ease-out;
+            user-select: none;
+        }
+        @keyframes appear { from { transform: scale(0); } to { transform: scale(1); } }
+
+        .pop-score {
+            position: absolute; color: #ffeb3b; font-weight: bold; font-size: 24px;
+            pointer-events: none; animation: floatUp 0.5s ease-out forwards;
+        }
+        @keyframes floatUp { to { transform: translateY(-50px); opacity: 0; } }
+
+        #overlay { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.9); display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; color: white; z-index: 100; 
+            text-align: center;
+        }
+        button { 
+            padding: 15px 50px; font-size: 28px; background: #e91e63; 
+            color: white; border: none; border-radius: 50px; cursor: pointer;
+            box-shadow: 0 0 20px rgba(233, 30, 99, 0.5);
+        }
+
+        .shake { animation: shake 0.2s; }
+        @keyframes shake {
+            0% { transform: translate(3px, 3px); }
+            25% { transform: translate(-3px, -3px); }
+            50% { transform: translate(3px, -3px); }
+            75% { transform: translate(-3px, 3px); }
+            100% { transform: translate(0, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-ui">
+        <div id="hearts">❤️❤️❤️</div>
+        <div id="stats">Level: 1<br>Pop: 0/10</div>
+    </div>
+
+    <div id="music-control" onclick="toggleMusic()">🎵</div>
+
+    <div id="overlay">
+        <h1 id="title" style="color: #ff4d4d;">BOMB RAIN MODE!</h1>
+        <p id="msg">ลูกโป่งมาเดี่ยว แต่ระเบิดมาเป็นชุด!</p>
+        <button onclick="startGame()">เริ่มเกม</button>
+    </div>
+
+    <script>
+        let score = 0, level = 1, lives = 3, gameActive = false;
+        let balloonInterval = 600; 
+        let timers = [];
+        let isMusicOn = true;
+
+        // --- ระบบเสียง ---
+        const popSound = new Audio('https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3');
+        const bombSound = new Audio('https://assets.mixkit.co/active_storage/sfx/2567/2567-preview.mp3');
+        const bgMusic = new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3');
+        bgMusic.loop = true;
+        bgMusic.volume = 0.3;
+
+        function toggleMusic() {
+            isMusicOn = !isMusicOn;
+            const btn = document.getElementById('music-control');
+            if (isMusicOn) {
+                btn.innerText = '🎵';
+                if(gameActive) bgMusic.play();
+            } else {
+                btn.innerText = '🔇';
+                bgMusic.pause();
+            }
+        }
+
+        function startGame() {
+            if(isMusicOn) {
+                bgMusic.currentTime = 0;
+                bgMusic.play().catch(e => console.log("Music blocked by browser"));
+            }
+            
+            document.getElementById('overlay').style.display = 'none';
+            score = 0; level = 1; lives = 3; balloonInterval = 600;
+            gameActive = true;
+            
+            updateUI();
+            document.querySelectorAll('.obj').forEach(el => el.remove());
+            startLoops();
+        }
+
+        function startLoops() {
+            timers.forEach(t => clearInterval(t));
+            timers = [];
+
+            // ลูกโป่ง
+            timers.push(setInterval(() => {
+                if(gameActive) createItem('balloon');
+            }, balloonInterval));
+
+            // ระเบิด (สุ่มออกมาเป็นชุด)
+            timers.push(setInterval(() => {
+                if(gameActive) {
+                    const bombCount = Math.floor(Math.random() * 3) + 1;
+                    for(let i=0; i < bombCount; i++) {
+                        setTimeout(() => createItem('bomb'), i * 150);
+                    }
+                }
+            }, 1200));
+        }
+
+        function createItem(type) {
+            const item = document.createElement('div');
+            item.className = 'obj';
+            item.innerHTML = type === 'balloon' ? '🎈' : '💣';
+            
+            const x = Math.random() * (window.innerWidth - 80);
+            const y = Math.random() * (window.innerHeight - 200) + 100;
+            item.style.left = x + 'px';
+            item.style.top = y + 'px';
+
+            item.onmousedown = (e) => {
+                if(!gameActive) return;
+                handleHit(type, x, y, item);
+            };
+            
+            // รองรับ Touch Screen
+            item.ontouchstart = (e) => {
+                e.preventDefault();
+                if(!gameActive) return;
+                handleHit(type, x, y, item);
+            };
+
+            setTimeout(() => { if(item.parentNode) item.remove(); }, 1500);
+            document.body.appendChild(item);
+        }
+
+        function handleHit(type, x, y, item) {
+            if(type === 'balloon') {
+                // เล่นเสียงลูกโป่งแตก
+                const s = popSound.cloneNode();
+                s.volume = 0.6;
+                s.play();
+                
+                showScoreEffect(x, y);
+                score++;
+                if(score % 10 === 0) {
+                    level++;
+                    balloonInterval = Math.max(200, balloonInterval * 0.85);
+                    startLoops();
+                }
+            } else {
+                // เล่นเสียงระเบิด ตู้ม!
+                const s = bombSound.cloneNode();
+                s.play();
+                
+                document.body.classList.add('shake');
+                setTimeout(() => document.body.classList.remove('shake'), 200);
+                lives--;
+                if(lives <= 0) gameOver();
+            }
+            updateUI();
+            item.remove();
+        }
+
+        function showScoreEffect(x, y) {
+            const effect = document.createElement('div');
+            effect.className = 'pop-score';
+            effect.style.left = x + 'px';
+            effect.style.top = y + 'px';
+            effect.innerText = '+1';
+            document.body.appendChild(effect);
+            setTimeout(() => effect.remove(), 500);
+        }
+
+        function updateUI() {
+            document.getElementById('stats').innerHTML = `Level: ${level}<br>Pop: ${score % 10}/10`;
+            document.getElementById('hearts').innerHTML = '❤️'.repeat(lives);
+        }
+
+        function gameOver() {
+            gameActive = false;
+            bgMusic.pause();
+            timers.forEach(t => clearInterval(t));
+            document.getElementById('overlay').style.display = 'flex';
+            document.getElementById('title').innerText = "GAME OVER!";
+            document.getElementById('msg').innerHTML = `ระเบิดเยอะไปหน่อย!<br>Level: ${level} | Total Score: ${score}`;
+        }
+    </script>
+</body>
+</html>
